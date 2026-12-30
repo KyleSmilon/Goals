@@ -119,6 +119,7 @@ dialog h2{font-size:1.7rem;margin-bottom:1rem}
 <main class="wrap">
  <section id="month" aria-label="Month"></section>
  <section><h2>Big goals</h2><ul class="goals" id="goals"></ul></section>
+ <section><h2>Reach goals</h2><ul class="goals" id="reach"></ul></section>
  <section><h2>Money</h2><p class="muted">These numbers stay in this browser. They aren't on the public page.</p><div class="money" id="money"></div></section>
 </main>
 <footer><div class="wrap">
@@ -149,7 +150,12 @@ const GOALS=[
  {id:"camp",name:"Camp or glamp once"},
  {id:"vac",name:"Use every vacation day",type:"vac"},
  {id:"piano",name:"Learn a piano song every month",type:"rep"},
- {id:"yoga",name:"Do hot yoga every month",type:"rep"}
+ {id:"yoga",name:"Do hot yoga every month",type:"rep"},
+ {id:"host",name:"Host something every month",sub:"Dinner, game night, PowerPoint night",type:"rep",reach:1},
+ {id:"cust",name:"Get 10 paying customers",type:"count",goal:10,reach:1},
+ {id:"trip",name:"Take a trip that scares me a little",reach:1},
+ {id:"perform",name:"Perform a piano song for people",reach:1},
+ {id:"parents",name:"Do one big thing with my parents",sub:"A trip together, or record their stories",reach:1}
 ];
 const Y=2027,KEY="goals-2027",M=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const MARK=["","Done","Partly","Missed"];
@@ -169,7 +175,7 @@ function clean(o){
  for(const [d,r] of Object.entries(o.marks||{}))if(/^2027-\d\d-\d\d$/.test(d)&&r)for(const [h,v] of Object.entries(r))if([1,2,3].includes(v)&&/^\w+$/.test(h))(s.marks[d]??={})[h]=v;
  const g=o.goals||{};
  for(const x of GOALS){const v=g[x.id];if(v==null)continue;
-  s.goals[x.id]=x.type==="rep"?Array.from({length:12},(_,i)=>!!v[i]):x.type==="vac"?{used:Math.max(0,num(v.used)||0),total:num(v.total)}:[0,1,2].includes(v)?v:0}
+  s.goals[x.id]=x.type==="rep"?Array.from({length:12},(_,i)=>!!v[i]):x.type==="count"?Math.min(x.goal,Math.max(0,Math.round(num(v)||0))):x.type==="vac"?{used:Math.max(0,num(v.used)||0),total:num(v.total)}:[0,1,2].includes(v)?v:0}
  for(const k of["start","current","target","save"])s.money[k]=num((o.money||{})[k]);
  return s}
 let S,sel,hab=0,preview=null,timer;
@@ -235,13 +241,16 @@ function drawMonth(){
  const kp=$("#keep");if(kp)kp.onchange=()=>{const e=earlier[+kp.value];if(kp.value==="")return;hs.push({id:uid(),name:e.name,target:Math.min(e.target,n)});hab=hs.length-1;save();all();say("Habit added to "+M[sel])};
  const nt=$("#note");if(nt)nt.oninput=()=>{mo.note=nt.value;save()}}
 function drawGoals(){
- $("#goals").innerHTML=GOALS.map(g=>{const v=S.goals[g.id];let sub=g.sub||"",c;
-  if(g.type==="rep"){const a=v||[];sub=`${a.filter(Boolean).length} of 12 months`;c=`<div class="reps">${M.map((n,i)=>`<button data-r="${g.id}" data-i="${i}" aria-pressed="${!!a[i]}" aria-label="${n}">${n.slice(0,3)}</button>`).join("")}</div>`}
+ const list=r=>GOALS.filter(g=>!!g.reach===r).map(g=>{const v=S.goals[g.id];let sub=g.sub||"",c;
+  if(g.type==="rep"){const a=v||[];sub=`${g.sub?g.sub+". ":""}${a.filter(Boolean).length} of 12 months`;c=`<div class="reps">${M.map((n,i)=>`<button data-r="${g.id}" data-i="${i}" aria-pressed="${!!a[i]}" aria-label="${n}">${n.slice(0,3)}</button>`).join("")}</div>`}
+  else if(g.type==="count"){const n=v||0;sub=n>=g.goal?"Goal reached":`${g.goal-n} to go`;
+   c=`<div class="step"><button data-c="${g.id}" data-n="-1" aria-label="One fewer: ${esc(g.name)}">−</button><b>${n}</b><button data-c="${g.id}" data-n="1" aria-label="One more: ${esc(g.name)}">+</button><span>of ${g.goal}</span></div>`}
   else if(g.type==="vac"){const u=v?.used||0;sub=v?.total?(u>=v.total?"All used":`${v.total-u} left to book`):"Enter how many you get";
    c=`<div class="step"><button data-v="-1" aria-label="One fewer day used">−</button><b>${u}</b><button data-v="1" aria-label="One more day used">+</button><span>of</span><input id="vt" type="number" inputmode="numeric" min="0" aria-label="Vacation days this year" value="${v?.total??""}"></div>`}
   else{const s=v||0;if(g.date){const n=Math.round((new Date(g.date+"T00:00")-new Date(now()+"T00:00"))/864e5);sub="April 17"+(n>0&&s<2?`, ${n} days away`:"")}
    c=`<button class="st s${s}" data-g="${g.id}" aria-label="${esc(g.name)}: ${["not started","in progress","done"][s]}">${["Not started","In progress","Done"][s]}</button>`}
   return`<li><div><h3>${esc(g.name)}</h3>${sub?`<p class="muted">${sub}</p>`:""}</div>${c}</li>`}).join("");
+ $("#goals").innerHTML=list(false);$("#reach").innerHTML=list(true);
  $("#vt").onchange=e=>{const g=S.goals.vac??={used:0,total:null};g.total=num(e.target.value);save();drawGoals()}}
 function drawMoney(){
  const o=S.money,f=(k,l,v)=>`<label>${l}<input data-money="${k}" type="number" inputmode="decimal" placeholder="$" value="${v??""}"></label>`;
@@ -294,6 +303,7 @@ document.addEventListener("click",e=>{
  else if(b=q("[data-h]")){hab=+b.dataset.h;drawMonth();$(`[data-h="${hab}"]`).focus()}
  else if(b=q("[data-g]")){const k=b.dataset.g;S.goals[k]=((S.goals[k]||0)+1)%3;save();drawGoals();$(`[data-g="${k}"]`).focus()}
  else if(b=q("[data-r]")){const{r,i}=b.dataset,a=S.goals[r]??=Array(12).fill(false);a[i]=!a[i];save();drawGoals();$(`[data-r="${r}"][data-i="${i}"]`).focus()}
+ else if(b=q("[data-c]")){const{c,n}=b.dataset,g=GOALS.find(x=>x.id===c);S.goals[c]=Math.min(g.goal,Math.max(0,(S.goals[c]||0)+ +n));save();drawGoals();$(`[data-c="${c}"][data-n="${n}"]`).focus()}
  else if(b=q("[data-v]")){const g=S.goals.vac??={used:0,total:null},v=b.dataset.v;g.used=Math.max(0,g.used+ +v);save();drawGoals();$(`[data-v="${v}"]`).focus()}
 });
 $("#sky").addEventListener("keydown",e=>{const g=e.target.closest(".tw");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pick(+g.dataset.m);$(`.tw[data-m="${sel}"]`).focus()}});
